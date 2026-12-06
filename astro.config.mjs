@@ -17,5 +17,8 @@ export default defineConfig({
 
   adapter: cloudflare({
     imageService: 'compile'
-  })
+  }),
+  image: {
+    domains: ['static.leidyinmobiliaria.com']
+  }
 });

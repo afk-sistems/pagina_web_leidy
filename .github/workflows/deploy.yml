@@ -1,0 +1,87 @@
+name: Publicar Sitio Web Público
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployment_id:
+        description: 'ID del lote en tbl_publish_deployments (enviado por el Back Office)'
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: deploy-web-publica
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Restaurar caché de imágenes de Astro
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.astro
+          key: astro-assets-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            astro-assets-${{ runner.os }}-
+
+      - name: Compilar sitio estático (Astro Build)
+        env:
+          PUBLIC_ADMIN_API_URL: ${{ secrets.PUBLIC_ADMIN_API_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: pnpm build
+
+      - name: Desplegar en Cloudflare (Wrangler)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy
+
+      - name: Notificar publicación exitosa al Back Office
+        if: success() && inputs.deployment_id != ''
+        env:
+          DEPLOYMENT_ID: ${{ inputs.deployment_id }}
+          DEPLOY_CALLBACK_URL: ${{ secrets.DEPLOY_CALLBACK_URL }}
+          DEPLOY_CALLBACK_SECRET: ${{ secrets.DEPLOY_CALLBACK_SECRET }}
+        run: |
+          PAYLOAD=$(jq -n --arg id "$DEPLOYMENT_ID" '{deployment_id: ($id | tonumber), status: "published"}')
+          curl --fail-with-body -sS -X POST "$DEPLOY_CALLBACK_URL" \
+            -H "Content-Type: application/json" \
+            -H "x-deploy-secret: $DEPLOY_CALLBACK_SECRET" \
+            -d "$PAYLOAD"
+
+      - name: Notificar fallo de publicación al Back Office
+        if: failure() && inputs.deployment_id != ''
+        env:
+          DEPLOYMENT_ID: ${{ inputs.deployment_id }}
+          DEPLOY_CALLBACK_URL: ${{ secrets.DEPLOY_CALLBACK_URL }}
+          DEPLOY_CALLBACK_SECRET: ${{ secrets.DEPLOY_CALLBACK_SECRET }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          PAYLOAD=$(jq -n \
+            --arg id "$DEPLOYMENT_ID" \
+            --arg err "Falló el workflow de publicación. Revisa los logs en: $RUN_URL" \
+            '{deployment_id: ($id | tonumber), status: "failed", error_message: $err}')
+          curl --fail-with-body -sS -X POST "$DEPLOY_CALLBACK_URL" \
+            -H "Content-Type: application/json" \
+            -H "x-deploy-secret: $DEPLOY_CALLBACK_SECRET" \
+            -d "$PAYLOAD"

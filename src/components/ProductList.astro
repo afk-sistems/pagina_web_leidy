@@ -1,0 +1,29 @@
+---
+import ProductCard from './ProductCard.astro';
+import type { IProject } from '../interfaces/project.interface';
+
+interface Props {
+    projects: IProject[];
+    title?: string;
+}
+
+const { projects, title = 'Nuestros Proyectos' } = Astro.props;
+---
+
+<div class="max-w-7xl mx-auto px-6 py-12">
+    <h2 class="text-3xl font-bold text-gray-900 mb-8 text-center">{title}</h2>
+
+    {
+        projects.length === 0 ? (
+            <p class="text-center text-gray-500 py-12">
+                No hay proyectos disponibles por el momento.
+            </p>
+        ) : (
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                {projects.map((project) => (
+                    <ProductCard project={project} />
+                ))}
+            </div>
+        )
+    }
+</div>

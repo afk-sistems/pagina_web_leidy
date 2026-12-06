@@ -1,5 +1,6 @@
 ---
 import "bootstrap-icons/font/bootstrap-icons.css";
+import PublishBanner from "../components/admin-pages/PublishBanner.vue";
 
 const routes = [
     { path: "/admin/dashboard", name: "Dashboard", icon: "bi bi-speedometer2" },
@@ -144,6 +145,7 @@ const isActive = (path: string) => {
                 </div>
             </div>
             <div class="dashboard-content">
+                <PublishBanner client:load />
                 <slot />
             </div>
         </div>

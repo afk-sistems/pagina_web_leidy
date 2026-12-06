@@ -1,21 +1,34 @@
 import type { IProject, IProjectList, IProjectListFiltering } from "../interfaces/project.interface";
 import { supabase } from "../lib/supabase";
+import { PublishService } from "./publish.service";
 
 export class ProjectService {
 
 
     private readonly tbl_name = 'tbl_project';
+    private readonly publishService = new PublishService();
 
     
     async addNew(formData:any){
 
         formData.slug = formData.name.trim().toLowerCase().replace(/\s+/g, '-');
         
-        const { error } = await supabase
+        const { data, error } = await supabase
         .from(this.tbl_name)
         .insert(formData)
+        .select('id, name')
+        .single();
 
         if(error) throw error;
+
+        if(data){
+            await this.publishService.recordPendingChange({
+                entity_type: 'project',
+                entity_id: Number(data.id),
+                entity_name: data.name,
+                action: 'create',
+            });
+        }
     }
 
     async loadAllOnAdmin(filters:{[key:string]:any}){
@@ -126,12 +139,23 @@ export class ProjectService {
     }
 
     async update(id:number, data:any){
-        const {error} = await supabase
+        const { data: updated, error } = await supabase
         .from(this.tbl_name)
         .update(data)
         .eq('id', id)
+        .select('id, name')
+        .single();
 
         if(error) throw error;
+
+        if(updated){
+            await this.publishService.recordPendingChange({
+                entity_type: 'project',
+                entity_id: Number(updated.id),
+                entity_name: updated.name,
+                action: 'update',
+            });
+        }
     }
 
 
@@ -227,6 +251,54 @@ export class ProjectService {
 
         return {data: mappedData, cursor};
         
+    }
+
+    async listAllPublished(): Promise<IProject[]> {
+        const { data, error } = await supabase
+            .from(this.tbl_name)
+            .select(
+                `
+                id,
+                description,
+                slug,
+                name,
+                min_area,
+                lot_count,
+                currency_symbol,
+                min_price,
+                on_sale,
+                offer_price,
+                has_water,
+                has_electricity,
+                has_sewer,
+                latitude,
+                longitude,
+                brochure_link,
+                video_link,
+                visible_on_site,
+                views,
+                created_at,
+                updated_at,
+                images,
+                category_id,
+                tbl_category(name),
+                district_id,
+                tbl_districts(name)
+                `
+            )
+            .eq('visible_on_site', true)
+            .order('created_at', { ascending: false });
+
+        if (error) throw error;
+
+        return (data ?? []).map((value: any) => {
+            const { tbl_category, tbl_districts, ...row } = value;
+            return {
+                ...row,
+                category_name: tbl_category?.name ?? '',
+                district_name: tbl_districts?.name ?? '',
+            } as IProject;
+        });
     }
     
 }

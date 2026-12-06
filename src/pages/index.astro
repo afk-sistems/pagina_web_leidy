@@ -1,12 +1,15 @@
 ---
 import Layout from "../layouts/Layout.astro";
 import bgImage from "../assets/residencial-el-encanto.webp";
-import ProductList from "../components/ProductList.vue";
+import ProductList from "../components/ProductList.astro";
 import { Image } from "astro:assets";
 import aenorLogo from "../assets/logo-aenor.png";
 import SlideImages from "../components/SlideImages.vue";
+import { ProjectService } from "../services/project.service";
 
-export const prerender = true
+export const prerender = true;
+
+const projects = (await new ProjectService().listAllPublished()).slice(0, 10);
 ---
 
 
@@ -199,7 +202,7 @@ export const prerender = true
 	</section>
 
 	
-	<ProductList client:visible />
+	<ProductList projects={projects} />
 	
 	<SlideImages client:visible />
 	<section class="relative py-24 overflow-hidden">

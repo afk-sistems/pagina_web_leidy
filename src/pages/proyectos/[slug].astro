@@ -1,17 +1,24 @@
 ---
+import { Image } from "astro:assets";
 import { ProjectService } from "../../services/project.service";
 import Layout from "../../layouts/Layout.astro";
 import type { IProject } from "../../interfaces/project.interface";
 import { phoneNumbers } from "../../lib/phone-numbers";
- 
 
-const {slug} = Astro.params;
+export const prerender = true;
 
-if(!slug) return Astro.redirect('/');
+export async function getStaticPaths() {
+    const projects = await new ProjectService().listAllPublished();
+    return projects.map((project) => ({
+        params: { slug: project.slug },
+        props: { project },
+    }));
+}
 
-const project = await new ProjectService().getPropertyBySlug(slug) as IProject;
+const { project } = Astro.props as { project: IProject };
 
-if(!project) return Astro.redirect('/404');
+const adminApiBaseUrl = (import.meta.env.PUBLIC_ADMIN_API_URL || "").replace(/\/$/, "");
+const visitEndpoint = `${adminApiBaseUrl}/api/public/projects/${project.id}/visit`;
 
 
 
@@ -51,9 +58,12 @@ const projectId = project.id;
             {project.images && project.images.length > 0 ? (
                 <div class="image-gallery relative w-full h-full">
                     <div class="main-image w-full h-full">
-                        <img 
+                        <Image 
                             src={project.images[0].url} 
-                            alt={project.images[0].alt}
+                            alt={project.images[0].alt || capitalName}
+                            width={1600}
+                            height={900}
+                            loading="eager"
                             class="w-full h-full object-cover"
                         />
                     </div>
@@ -273,17 +283,13 @@ const projectId = project.id;
         </div>
     </div>
 
-    <span class="hidden" id="project-id">{project.id}</span>
+    <span class="hidden" id="project-id" data-visit-endpoint={visitEndpoint}>{project.id}</span>
 </Layout>
 
-<script src="../../services/project.service.ts"></script>
-
-<script  >
+<script>
     // Initialize Leaflet map if coordinates are available
     import L from 'leaflet';
     import '@justinribeiro/lite-youtube';
-    import { ProjectService } from '../../services/project.service.ts';
-    
     
     const mapElement = document.getElementById('map');
     if (mapElement) {
@@ -313,16 +319,21 @@ const projectId = project.id;
     }
 
     (async () => {
-
         try {
-            const projectId = document.getElementById('project-id')?.textContent!;
-            if(localStorage.getItem('project_visited_'+projectId)) return;
-            await new ProjectService().registerVisit(parseInt(projectId));
-            localStorage.setItem('project_visited_'+projectId, 'true');
+            const projectEl = document.getElementById('project-id');
+            const projectId = projectEl?.textContent?.trim();
+            const endpoint = projectEl?.dataset.visitEndpoint;
+            if (!projectId || !endpoint) return;
+            if (localStorage.getItem('project_visited_' + projectId)) return;
+
+            const response = await fetch(endpoint, { method: 'POST' });
+            if (response.ok) {
+                localStorage.setItem('project_visited_' + projectId, 'true');
+            }
         } catch (error) {
             console.error('Error al registrar visita:', error);
         }
-    })()
+    })();
 </script>
 
 <style>
