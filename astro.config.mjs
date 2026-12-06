@@ -1,23 +1,25 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
-
 import vue from '@astrojs/vue';
-
 import tailwindcss from '@tailwindcss/vite';
-
-import cloudflare from '@astrojs/cloudflare';
 
 // https://astro.build/config
 export default defineConfig({
   integrations: [vue()],
-  output: 'server',
+  output: 'static',
   vite: {
-    plugins: [tailwindcss()]
+    plugins: [
+      {
+        // Evita conflicto en volúmenes NTFS montados con ntfs3 en Linux (':' como ADS)
+        name: 'fix-ntfs-astro-assets-virtual',
+        enforce: 'pre',
+        resolveId(id) {
+          if (id === 'astro:assets') return '\0astro:assets';
+        }
+      },
+      tailwindcss()
+    ]
   },
-
-  adapter: cloudflare({
-    imageService: 'compile'
-  }),
   image: {
     domains: ['static.leidyinmobiliaria.com']
   }
